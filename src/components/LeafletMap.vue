@@ -62,6 +62,8 @@ const props = defineProps({
   scrollWheelZoom: { type: Boolean, default: true },
   /** 深色模式 (使用暗色瓦片) */
   dark: { type: Boolean, default: false },
+  /** 全屏控件 */
+  showFullscreen: { type: Boolean, default: false },
 })
 
 // =================================================================
@@ -83,7 +85,8 @@ const emit = defineEmits([
 const mapContainer = ref(null)
 const loading = ref(true)        // ✅ P2: loading 状态
 let map = null
-let scaleControl = null          // ✅ 保存引用以支持响应式切换
+let scaleControl = null
+let fullscreenControl = null     // 全屏控件引用
 
 // ✅ P1 / P2: 图层组管理 — 多图层 Map
 /** @type {Map<string, L.LayerGroup>} */
@@ -307,6 +310,12 @@ function initMap() {
     scaleControl = L.control.scale({ metric: true, imperial: false, position: 'bottomleft' }).addTo(map)
   }
 
+  // 全屏控件 (浏览器 Fullscreen API)
+  if (props.showFullscreen) {
+    // 全屏按钮在 template toolbar 中渲染
+    fullscreenControl = true
+  }
+
   // 标记 — P1 增量更新
   updateMarkers()
 
@@ -336,6 +345,7 @@ function destroyMap() {
     markerCache.clear()
     layerGroups.clear()
     scaleControl = null
+    fullscreenControl = null
     loading.value = true
   }
 }
@@ -395,6 +405,50 @@ onMounted(() => {
 onUnmounted(() => {
   destroyMap()
 })
+
+// =================================================================
+//  Feature: 全屏切换 + 图层可见性 (feature/map-controls)
+// =================================================================
+
+const isFullscreen = ref(false)
+
+/** 全屏切换 — 使用浏览器 Fullscreen API */
+function toggleFullscreen() {
+  const el = mapContainer.value
+  if (!el) return
+
+  if (!document.fullscreenElement) {
+    el.requestFullscreen?.()
+      .then(() => { isFullscreen.value = true })
+      .catch(() => { /* 用户取消或浏览器不支持 */ })
+  } else {
+    document.exitFullscreen?.()
+      .then(() => { isFullscreen.value = false })
+  }
+}
+
+// 监听 ESC 退出全屏
+document.addEventListener('fullscreenchange', () => {
+  isFullscreen.value = !!document.fullscreenElement
+})
+
+/** 切换图层组可见性 */
+function toggleLayer(name) {
+  const group = layerGroups.get(name)
+  if (group && map) {
+    if (map.hasLayer(group)) {
+      map.removeLayer(group)
+    } else {
+      group.addTo(map)
+    }
+  }
+}
+
+/** 获取图层是否可见 */
+function isLayerVisible(name) {
+  const group = layerGroups.get(name)
+  return group ? map?.hasLayer(group) ?? true : false
+}
 
 // =================================================================
 //  暴露方法
@@ -469,6 +523,27 @@ defineExpose({
     <!-- 工具栏 -->
     <div class="leaflet-map-toolbar">
       <span class="tile-label">{{ currentTileName }}</span>
+
+      <!-- Feature: 全屏按钮 -->
+      <button
+        v-if="showFullscreen"
+        class="toolbar-btn"
+        :title="isFullscreen ? '退出全屏' : '全屏'"
+        @click="toggleFullscreen"
+      >
+        {{ isFullscreen ? '[-]' : '[ ]' }}
+      </button>
+
+      <!-- Feature: 图层切换按钮 -->
+      <button
+        v-for="[name] in [...layerGroups].filter(([n]) => n !== 'default')"
+        :key="name"
+        class="toolbar-btn layer-toggle"
+        @click="toggleLayer(name)"
+      >
+        {{ name }}
+      </button>
+
       <slot name="toolbar" />
     </div>
   </div>
@@ -563,5 +638,34 @@ defineExpose({
 .dark .tile-label {
   background: rgba(40, 40, 40, 0.92);
   color: #aaa;
+}
+
+/* ── 工具栏按钮 (Feature: 全屏 + 图层切换) ── */
+.toolbar-btn {
+  padding: 3px 10px;
+  border: 1px solid #ddd;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.9);
+  font-size: 12px;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: #555;
+  white-space: nowrap;
+}
+.toolbar-btn:hover {
+  background: #1a73e8;
+  color: #fff;
+  border-color: #1a73e8;
+}
+
+.dark .toolbar-btn {
+  background: rgba(40, 40, 40, 0.9);
+  border-color: #444;
+  color: #aaa;
+}
+.dark .toolbar-btn:hover {
+  background: #1a73e8;
+  color: #fff;
+  border-color: #1a73e8;
 }
 </style>
