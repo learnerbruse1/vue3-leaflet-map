@@ -1,0 +1,11 @@
+$ git log --graph --oneline --all --decorate
+
+*   bd1f439 (HEAD -> main) Merge branch 'feature/map-controls'
+|\
+| * cc75d4b (feature/map-controls) feat: add fullscreen toggle and layer visibility controls
+|/
+* 0f7659e chore: add lockfile, static assets, and scaffold component
+* d8b788f docs: add prompt engineering comparison artifacts
+* 450eedb feat: add CitySearchPanel with debounced search and a11y
+* f63593d feat: add LeafletMap component with multi-tile support
+* 8a7534c chore: scaffold Vue 3 + Vite project
